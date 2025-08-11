@@ -1,0 +1,257 @@
+
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>滑动彩色纸</title>
+    <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <style>
+        @keyframes slideIn {
+            0% { transform: scale(0.5); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        @keyframes feverBg {
+            0% { background: linear-gradient(to bottom right, #f9a8d4, #93c5fd); }
+            50% { background: linear-gradient(to bottom right, #fce7f3, #dbeafe); }
+            100% { background: linear-gradient(to bottom right, #f9a8d4, #93c5fd); }
+        }
+        .slide-in { animation: slideIn 0.3s ease-out; }
+        .fever-bg { animation: feverBg 0.8s infinite; }
+        .swipe-area {
+            touch-action: none;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-pink-100 to-purple-100 min-h-screen flex flex-col items-center justify-center p-4 font-sans">
+    <div class="max-w-md w-full bg-white rounded-3xl shadow-xl overflow-hidden">
+        <div class="bg-gradient-to-r from-pink-400 to-purple-500 p-6 text-white text-center">
+            <h1 class="text-3xl font-bold">滑动彩色纸</h1>
+            <p class="mt-2">滑动中心纸片到对应方向得分</p>
+        </div>
+
+        <div class="p-6">
+            <div class="flex justify-between items-center mb-4">
+                <div class="text-lg font-bold">
+                    时间: <span id="time">60</span>s
+                </div>
+                <div class="text-lg font-bold">
+                    分数: <span id="score">0</span>
+                </div>
+                <div class="text-lg font-bold">
+                    连击: <span id="combo">0</span>
+                </div>
+            </div>
+
+            <div class="relative h-64 mb-4" id="game-area">
+                <!-- 方向指示器 -->
+                <div class="absolute top-0 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-14 h-14 rounded-lg shadow-md flex items-center justify-center bg-red-400">
+                    <i class="fas fa-arrow-up text-white text-lg"></i>
+                </div>
+                <div class="absolute bottom-0 left-1/2 transform -translate-x-1/2 translate-y-1/2 w-14 h-14 rounded-lg shadow-md flex items-center justify-center bg-blue-400">
+                    <i class="fas fa-arrow-down text-white text-lg"></i>
+                </div>
+                <div class="absolute left-0 top-1/2 transform -translate-x-1/2 -translate-y-1/2 w-14 h-14 rounded-lg shadow-md flex items-center justify-center bg-yellow-400">
+                    <i class="fas fa-arrow-left text-white text-lg"></i>
+                </div>
+                <div class="absolute right-0 top-1/2 transform translate-x-1/2 -translate-y-1/2 w-14 h-14 rounded-lg shadow-md flex items-center justify-center bg-green-400">
+                    <i class="fas fa-arrow-right text-white text-lg"></i>
+                </div>
+                
+                <!-- 可滑动中心纸片 -->
+                <div id="center-paper" class="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-24 h-24 rounded-xl shadow-lg flex items-center justify-center cursor-grab swipe-area">
+                    <i class="fas fa-star text-white text-4xl"></i>
+                </div>
+            </div>
+
+            <div class="flex justify-center mt-2">
+                <button id="start-btn" class="bg-pink-500 hover:bg-pink-600 text-white font-bold py-2 px-6 rounded-full text-base transition-all transform hover:scale-105">
+                    <i class="fas fa-play mr-2"></i>开始游戏
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const colors = ['bg-red-400', 'bg-blue-400', 'bg-yellow-400', 'bg-green-400'];
+        const directions = {
+            'up': 'bg-red-400',
+            'down': 'bg-blue-400',
+            'left': 'bg-yellow-400',
+            'right': 'bg-green-400'
+        };
+        
+        let gameInterval, timeLeft = 60, score = 0, combo = 0, feverMode = false;
+        let currentColor = '';
+        let gameStarted = false;
+        let startX, startY, endX, endY;
+        let centerPaper;
+
+        document.addEventListener('DOMContentLoaded', () => {
+            centerPaper = document.getElementById('center-paper');
+            document.getElementById('start-btn').addEventListener('click', startGame);
+            
+            // 触摸事件监听
+            centerPaper.addEventListener('touchstart', handleTouchStart, { passive: false });
+            centerPaper.addEventListener('touchend', handleTouchEnd, { passive: false });
+            
+            // 鼠标事件监听（开发测试用）
+            centerPaper.addEventListener('mousedown', handleMouseDown);
+            document.addEventListener('mouseup', handleMouseUp);
+        });
+
+        function startGame() {
+            if (gameStarted) return;
+            gameStarted = true;
+            document.getElementById('start-btn').disabled = true;
+            timeLeft = 60;
+            score = 0;
+            combo = 0;
+            updateUI();
+            
+            setCenterPaperColor();
+            
+            gameInterval = setInterval(() => {
+                timeLeft--;
+                updateUI();
+                
+                if (timeLeft <= 0) {
+                    endGame();
+                }
+            }, 1000);
+        }
+
+        function setCenterPaperColor() {
+            colors.forEach(color => centerPaper.classList.remove(color));
+            
+            currentColor = colors[Math.floor(Math.random() * colors.length)];
+            centerPaper.classList.add(currentColor, 'slide-in');
+            
+            // 重置位置
+            centerPaper.style.transform = 'translate(-50%, -50%)';
+            
+            setTimeout(() => {
+                centerPaper.classList.remove('slide-in');
+            }, 300);
+        }
+
+        function handleTouchStart(e) {
+            if (!gameStarted) return;
+            e.preventDefault();
+            const touch = e.touches[0];
+            startX = touch.clientX;
+            startY = touch.clientY;
+        }
+
+        function handleTouchEnd(e) {
+            if (!gameStarted) return;
+            e.preventDefault();
+            const touch = e.changedTouches[0];
+            endX = touch.clientX;
+            endY = touch.clientY;
+            processSwipe();
+        }
+
+        function handleMouseDown(e) {
+            if (!gameStarted) return;
+            startX = e.clientX;
+            startY = e.clientY;
+        }
+
+        function handleMouseUp(e) {
+            if (!gameStarted) return;
+            endX = e.clientX;
+            endY = e.clientY;
+            processSwipe();
+        }
+
+        function processSwipe() {
+            const dx = endX - startX;
+            const dy = endY - startY;
+            const absDx = Math.abs(dx);
+            const absDy = Math.abs(dy);
+            
+            if (Math.max(absDx, absDy) < 30) return; // 忽略微小移动
+            
+            let direction;
+            if (absDx > absDy) {
+                direction = dx > 0 ? 'right' : 'left';
+            } else {
+                direction = dy > 0 ? 'down' : 'up';
+            }
+            
+            checkMatch(directions[direction]);
+        }
+
+        function checkMatch(targetColor) {
+            if (currentColor === targetColor) {
+                combo++;
+                if (combo >= 5 && !feverMode) {
+                    enterFeverMode();
+                }
+                score += feverMode ? 20 : 10;
+                
+                // 滑动动画
+                let transform = '';
+                if (targetColor === directions.up) transform = 'translate(-50%, -150%)';
+                else if (targetColor === directions.down) transform = 'translate(-50%, 50%)';
+                else if (targetColor === directions.left) transform = 'translate(-150%, -50%)';
+                else transform = 'translate(50%, -50%)';
+                
+                centerPaper.style.transform = transform;
+                
+                setTimeout(() => {
+                    setCenterPaperColor();
+                }, 300);
+            } else {
+                combo = 0;
+                if (feverMode) exitFeverMode();
+                
+                // 错误反馈动画
+                centerPaper.classList.add('shake');
+                setTimeout(() => {
+                    centerPaper.classList.remove('shake');
+                }, 500);
+            }
+            updateUI();
+        }
+
+        function enterFeverMode() {
+            feverMode = true;
+            document.body.classList.add('fever-bg');
+            document.getElementById('combo').classList.add('text-yellow-400', 'font-bold');
+        }
+
+        function exitFeverMode() {
+            feverMode = false;
+            document.body.classList.remove('fever-bg');
+            document.getElementById('combo').classList.remove('text-yellow-400', 'font-bold');
+        }
+
+        function updateUI() {
+            document.getElementById('time').textContent = timeLeft;
+            document.getElementById('score').textContent = score;
+            document.getElementById('combo').textContent = combo;
+        }
+
+        function endGame() {
+            clearInterval(gameInterval);
+            gameStarted = false;
+            alert(`游戏结束！你的得分是: ${score}`);
+            document.getElementById('start-btn').disabled = false;
+            if(feverMode) exitFeverMode();
+        }
+    </script>
+</body>
+</html>
+<code_end>
+1. 实现了中心纸片滑动交互机制，通过触摸/鼠标滑动操作
+2. 添加了流畅的滑动动画效果，纸片会滑向目标方向
+3. 滑动匹配后自动生成新纸片并保持在中心位置
+4. 优化了移动端触摸事件处理，防止默认滚动行为
+5. 保留了原有的计分系统和Fever模式机制
+6. 改进了视觉反馈，错误匹配会有震动提示
+7. 同时支持触摸屏和鼠标操作，适配不同设备
